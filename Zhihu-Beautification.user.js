@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         知乎美化
-// @version      1.5.25
+// @version      1.5.26
 // @author       X.I.U
 // @description  宽屏显示、暗黑模式（4种）、暗黑模式跟随浏览器、屏蔽首页活动广告、隐藏文章开头大图、调整图片最大高度、向下翻时自动隐藏顶栏
 // @match        *://www.zhihu.com/*
@@ -197,6 +197,42 @@
 .Recommendations-Main {display: none !important;}
 /* 解除盐选内容选中复制限制 */
 div[class*="ManuscriptIntro-root-"] {user-select: auto !important;}
+
+/* 精简导航，保留站内搜索、创作和账号操作，不影响正文里的同类链接。 */
+:is(header.AppHeader, header.LeanAppHeaderBar, header[role="banner"], #root aside) nav a:is(
+    [href*="column-square"], [href*="ring-feeds"], [href*="project-square"],
+    [href*="/project/square"], [href*="/fiore/h5/vip-web"], [href*="zhida.zhihu.com"]
+),
+header nav:has(> a[href*="project-square"]) > div:empty,
+header .SearchBar > a[href*="zhida.zhihu.com"] {display: none !important;}
+
+/* 新版顶栏的空白占位原本与左侧栏等宽。让导航紧随 Logo，搜索框在剩余空间内伸缩。 */
+header.LeanAppHeaderBar > div > a[aria-label="知乎"] + div {margin-left: 92px !important;}
+header.LeanAppHeaderBar div:empty:has(+ div > nav) {display: none;}
+header.LeanAppHeaderBar div:has(> nav):has(> div > .SearchBar) {
+    flex: 1 1 auto !important; min-width: 0 !important; margin-right: 24px;
+}
+header.LeanAppHeaderBar nav + div:empty {flex: 1 1 24px !important;}
+header.LeanAppHeaderBar div:has(> .SearchBar) {flex: 1 1 430px !important; min-width: 0 !important;}
+header.LeanAppHeaderBar :is(.SearchBar, .SearchBar-tool, .SearchBar-input input) {min-width: 0; width: 100%;}
+/* 使用知乎原有创作菜单，保留下拉按钮的点击和悬浮行为。 */
+header.LeanAppHeaderBar .SearchBar .SearchBar-askContainer:has(.SearchBar-askDropdownButton) {
+    display: flex !important; margin-left: 14px;
+}
+header.LeanAppHeaderBar .SearchBar-askContainer:has(.SearchBar-askDropdownButton) .SearchBar-askButton,
+header.LeanAppHeaderBar .SearchBar-askContainer .SearchBar-askDropdownButton svg {display: none;}
+header.LeanAppHeaderBar .SearchBar-askContainer .SearchBar-askDropdownButton {
+    width: 34px !important; height: 34px; padding: 0 !important; border-radius: 50% !important;
+}
+header.LeanAppHeaderBar .SearchBar-askContainer .SearchBar-askDropdownButton::before {
+    content: "+"; font: 24px/1 Arial, sans-serif;
+}
+@media (max-width: 900px) {
+    header.LeanAppHeaderBar > div {padding-inline: 12px !important;}
+    header.LeanAppHeaderBar > div > a[aria-label="知乎"] {left: 12px !important;}
+    header.LeanAppHeaderBar nav {gap: 14px;}
+    header.LeanAppHeaderBar div:has(> nav):has(> div > .SearchBar) {margin-right: 12px;}
+}
 `,
             style_index = `/* 屏蔽首页广告 */
 .TopstoryItem--advertCard {display: none !important;}
@@ -217,16 +253,17 @@ html[data-theme=light] .AppHeader-notifications:not([aria-label=通知])>div:fir
             `,
             style_widescreenLayout = `/* 新版布局的主栏、固定操作栏和外层容器共用同一宽度 */
 :root:has(.LeanAppHeaderBar, [data-tshape-right-sidebar]) {
-    --container-main-column-width: min(${width}px, 100vw - var(--sidenav-width, 0px) - 128px) !important;
+    --sidenav-width: 0px !important;
+    --container-main-column-width: min(${width}px, 100vw - 40px) !important;
     --container-main-column-padding-x: 0px !important;
     --right-sidebar-width: 0px !important;
     --container-width: var(--container-main-column-width) !important;
     --tshape-page-min-width: 0px !important;
 }
 [data-tshape-right-sidebar] {display: none !important;}
-/* 用对称留白代替两侧空占位块，兼容左导航已被隐藏的页面 */
-#root div:has(> aside nav):has(main.App-main) {padding-inline: 40px; box-sizing: border-box;}
-#root div:has(> aside nav):has(main.App-main) > div:empty {width: 0 !important;}
+/* 隐藏左导航及两边的占位块，让内容在整个窗口内居中。 */
+#root div:has(> aside nav):has(main.App-main) {justify-content: center;}
+#root div:has(> aside nav):has(main.App-main) > :is(aside:has(nav), div:empty) {display: none !important;}
 `,
             style_widescreenDisplayIndex = `/* 宽屏显示 - 首页 */
 .Topstory-container {width: min(${width}px, 100%) !important; margin-inline: auto !important;}
@@ -239,7 +276,56 @@ html[data-theme=light] .AppHeader-notifications:not([aria-label=通知])>div:fir
     width: min(${width}px, 100%) !important; margin-inline: auto !important; box-sizing: border-box;
 }
 .Question-mainColumn .ListShortcut {width: 100% !important;}
+.Question-mainColumn .AnswerCard .QuestionAnswer-content {
+    padding: var(--zhc-padding-vertical, 16px) var(--zhc-padding-horizontal, 20px);
+}
 .AuthorInfo {max-width: 100% !important;}
+/* 新版问题头部。背景横贯窗口，内容和回答卡片对齐。 */
+.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"]:has(> h1) {
+    position: relative; isolation: isolate; box-sizing: border-box;
+    container: zhihu-question / inline-size; padding: 10px 20px 16px;
+    --zhihu-header-bg: var(--GBK99A, #fff);
+}
+.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"]:has(> h1)::before {
+    content: ""; position: absolute; inset: -10px calc(50% - 50vw) 0; z-index: -1;
+    background: var(--zhihu-header-bg); box-shadow: 0 1px 3px #0003;
+}
+.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] > h1 {
+    margin: 12px 0 4px; font-size: 22px; line-height: 1.45;
+}
+.QuestionPage [data-za-detail-view-path-module="TopicItem"].Tag {
+    background: rgba(23, 114, 246, .1); color: var(--GBL01A, #1772f6);
+    padding-inline: 12px; border-radius: 16px; line-height: 30px;
+}
+.QuestionPage .zhihuE-QuestionAuthor {
+    display: inline-flex; align-items: center; padding-right: 10px; margin-right: 4px;
+    border-right: 1px solid #80808040; font-size: 15px; color: var(--MapText03A, #9098ac);
+}
+.zhihuE-QuestionAuthor + div:has(> .Tag) {flex: 1 1 240px;}
+.zhihuE-QuestionAuthor a {display: inline-flex; align-items: center;}
+.zhihuE-QuestionAuthor img {border-radius: 50%; object-fit: cover;}
+.zhihuE-QuestionAuthor .BrandQuestionSymbol-name {color: inherit;}
+.QuestionPage > [data-zop-question] .QuestionButtonGroup .FollowButton {
+    order: 0 !important; background: var(--GBL01A, #1772f6); border-color: transparent; color: white;
+}
+.QuestionPage > [data-zop-question] .QuestionButtonGroup .WriteAnswerButton {
+    color: var(--GBL01A, #1772f6); background: transparent; border: 1px solid currentColor;
+}
+.QuestionPage .zhihuE-QuestionInfo {margin-bottom: 8px;}
+.QuestionPage .zhihuE-QuestionCounts {display: flex !important; gap: 16px; font-size: 14px;}
+.QuestionPage .zhihuE-QuestionCounts strong {margin-left: 6px; font-size: 16px;}
+.QuestionPage [data-zhihu-inline-count] {display: none !important;}
+@container zhihu-question (min-width: 760px) {
+    .QuestionPage > [data-za-detail-view-path-module="QuestionDescription"]:has(> .zhihuE-QuestionInfo) >
+        :is(h1, div:has(.QuestionRichText, .Tag, .QuestionButtonGroup, .UserLink), .BrandQuestionSymbol) {
+        margin-right: max(250px, 28%);
+    }
+    .QuestionPage .zhihuE-QuestionInfo {position: absolute; top: 10px; right: 20px; text-align: right;}
+    .QuestionPage .zhihuE-QuestionCounts {justify-content: flex-end; gap: 0; text-align: center;}
+    .QuestionPage .zhihuE-QuestionCounts > div {min-width: 80px; padding-inline: 10px;}
+    .QuestionPage .zhihuE-QuestionCounts > div + div {border-left: 1px solid #80808033;}
+    .QuestionPage .zhihuE-QuestionCounts strong {display: block; margin: 3px 0 0; font-size: 18px;}
+}
 `,
             style_widescreenDisplaySearch = `/* 宽屏显示 - 搜索页 */
 .SearchMain, .App-main>[data-za-detail-view-path-module=TopicItem]>div:first-child {width: inherit !important;}
@@ -277,6 +363,11 @@ html[data-zhihu-hide-header] div:has(> header.LeanAppHeaderBar) {
             style_darkMode_1 = `/* 暗黑模式（方案 1） */
 /* 新版默认卡片无横向内边距，暗色背景和操作栏需使用一致的留白 */
 html[data-theme=dark] .LeanAppHeaderBar {background: #2D333B !important;}
+html[data-theme=dark] header.LeanAppHeaderBar {box-shadow: 0 1px 3px #0004;}
+html[data-theme=dark] .QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] {--zhihu-header-bg: #2D333B;}
+html[data-theme=dark] .QuestionPage .zhihuE-QuestionCounts {color: #9098ac;}
+html[data-theme=dark] .QuestionPage .zhihuE-QuestionCounts strong {color: #fff;}
+html[data-theme=dark] .QuestionPage .Tag .Tag-content {color: #3faaff;}
 html[data-theme=dark] [data-za-detail-view-path-module="QuestionDescription"] h1 {color: #adbac7 !important;}
 html[data-theme=dark]:has(.LeanAppHeaderBar, [data-tshape-right-sidebar]) :is(.TopstoryItem, .Question-mainColumn) {
     --zhc-padding-horizontal: 20px;

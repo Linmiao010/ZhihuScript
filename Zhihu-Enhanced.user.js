@@ -3,7 +3,7 @@
 // @name:zh-CN   知乎增强
 // @name:zh-TW   知乎增強
 // @name:ru      Улучшение Zhihu
-// @version      2.3.33
+// @version      2.3.34
 // @author       X.I.U
 // @description  A more personalized Zhihu experience~
 // @description:zh-CN  移除登录弹窗、屏蔽指定类别（视频、盐选、文章、想法、关注[赞同/关注了XX]等）、屏蔽低赞/低评、屏蔽用户、屏蔽关键词、默认收起回答、快捷收起回答/评论（左键两侧）、快捷回到顶部（右键两侧）、区分问题文章、移除高亮链接、净化搜索热门、净化标题消息、展开问题描述、显示问题作者、默认高清原图（无水印）、置顶显示时间、完整问题时间、直达问题按钮、默认站外直链...
@@ -1493,29 +1493,22 @@ function getXpath(xpath, contextNode, doc = document) {
 }
 
 
-// 显示问题作者
-function question_author() {
-    if (document.querySelector('.BrandQuestionSymbol, .QuestionAuthor, .SpecialQuestionAuthor')) return
-    const topics = document.querySelector('.QuestionHeader-topics');
-    const anchor = topics || document.querySelector('.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] > h1');
-    const data = document.getElementById('js-initialData');
-    const id = location.pathname.match(/\/question\/(\d+)/)?.[1];
-    if (!anchor || !data || !id) return;
-    let author;
-    try {
-        author = JSON.parse(data.textContent)?.initialState?.entities?.questions?.[id]?.author;
-    } catch {
-        return;
-    }
-    if (!author?.name) return;
+// 提问者与话题放在同一行，匿名问题不显示身份。
+function question_author(header, question) {
+    const author = question?.author;
+    if (!author?.name || author.isAnonymous || question.isAnonymous || question.invisibleAuthor || question.relationship?.isAnonymous) return;
+    if (header.querySelector('.BrandQuestionSymbol, .OrgQuestionSymbol, .QuestionAuthor, .SpecialQuestionAuthor, .QuestionHeader-specialQuestionAuthor, :scope > h1 + div > .UserLink')) return;
+    const anchor = header.querySelector('.QuestionHeader-topics, :scope > div > div:has(> .Tag), h1');
+    if (!anchor) return;
     const info = document.createElement('div');
-    info.className = 'BrandQuestionSymbol';
+    info.className = 'BrandQuestionSymbol zhihuE-QuestionAuthor';
     const link = document.createElement('a');
     link.className = 'BrandQuestionSymbol-brandLink';
-    if (author.urlToken) link.href = '/people/' + encodeURIComponent(author.urlToken);
+    if (author.urlToken) link.href = (author.userType === 'organization' ? '/org/' : '/people/') + encodeURIComponent(author.urlToken);
     if (author.avatarUrl) {
         const avatar = document.createElement('img');
         avatar.className = 'BrandQuestionSymbol-logo';
+        avatar.width = avatar.height = 26;
         avatar.alt = '';
         avatar.src = author.avatarUrl;
         link.append(avatar);
@@ -1525,7 +1518,7 @@ function question_author() {
     name.textContent = author.name;
     link.append(name);
     info.append(link);
-    anchor.insertAdjacentElement(topics ? 'beforebegin' : 'afterend', info);
+    anchor.before(info);
 }
 
 
@@ -1589,23 +1582,78 @@ function topTime_publishTop(t, _this, _class) {
 }
 
 
-// 问题创建时间
-function question_time() {
-    if (document.querySelector('.QuestionPage .QuestionTime-xiu')) return;
-    const side = document.querySelector('.QuestionPage .QuestionHeader-side');
-    const anchor = side || document.querySelector('.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] > h1');
-    if (!anchor) return;
+// 新版统计位于操作栏。宽屏时用对应的完整数字，独立运行增强脚本时仍显示原生统计。
+function question_counts(header, question, info) {
+    const counts = document.createElement('div');
+    counts.className = 'zhihuE-QuestionCounts';
+    counts.style.display = 'none';
+    const spans = Array.from(header.querySelectorAll('.QuestionButtonGroup ~ div > span'));
+    for (const [suffix, label, value] of [
+        ['关注', '关注者', question?.followerCount ?? document.querySelector('.QuestionPage > meta[itemprop="zhihu:followerCount"]')?.content],
+        ['浏览', '被浏览', question?.visitCount]
+    ]) {
+        const native = spans.find(el => el.textContent.trim().endsWith(suffix));
+        const readCount = () => native?.textContent.trim().slice(0, -suffix.length).trim();
+        const number = value == null || value === '' ? readCount() : String(value);
+        if (!number) continue;
+        const item = document.createElement('div');
+        const total = document.createElement('strong');
+        const format = n => /^\d+$/.test(n) ? Number(n).toLocaleString('en-US') : n;
+        total.textContent = format(number);
+        item.append(label, total);
+        counts.append(item);
+        if (native) {
+            native.setAttribute('data-zhihu-inline-count', '');
+            // 关注或取消关注时，由知乎更新原生数字，跟随它刷新右侧统计。
+            new MutationObserver(() => {total.textContent = format(readCount());})
+                .observe(native, {characterData: true, childList: true, subtree: true});
+        }
+    }
+    if (counts.childElementCount) info.append(counts);
+}
+
+function question_info() {
+    const header = document.querySelector('.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"]:has(> h1), .QuestionPage .QuestionHeader');
+    const id = location.pathname.match(/\/question\/(\d+)/)?.[1];
+    if (!header || !id || header.dataset.zhihuQuestion === id) return;
+    const side = header.querySelector('.QuestionHeader-side');
+    const title = header.querySelector(':scope > h1');
+    if (!side && !title) return;
+    if (header.dataset.zhihuQuestion) {
+        header.querySelectorAll('.zhihuE-QuestionAuthor, .zhihuE-QuestionInfo, .QuestionTime-xiu').forEach(el => el.remove());
+        header.querySelectorAll('[data-zhihu-inline-count]').forEach(el => el.removeAttribute('data-zhihu-inline-count'));
+    }
+    header.dataset.zhihuQuestion = id;
+    const data = document.getElementById('js-initialData');
+    let question;
+    if (data) {
+        try {
+            question = JSON.parse(data.textContent)?.initialState?.entities?.questions?.[id];
+        } catch {
+            // 初始数据不可用时仍可从页面的 meta 和操作栏读取时间和统计。
+        }
+    }
+    question_author(header, question);
+    const info = document.createElement('div');
+    if (!side) {
+        question_counts(header, question, info);
+    }
     const times = [];
     for (const [key, label] of [['dateCreated', '创建时间'], ['dateModified', '最后编辑']]) {
         const value = document.querySelector('.QuestionPage > meta[itemprop=' + key + ']')?.content;
         if (value && !isNaN(Date.parse(value))) times.push(label + '：' + getUTC8(new Date(value)));
     }
-    if (!times.length) return;
-    const info = document.createElement('div');
-    info.className = 'QuestionTime-xiu';
-    info.style.cssText = 'color: #9098ac; margin-top: 5px; font-size: 13px; font-style: italic; white-space: pre-line;';
-    info.textContent = times.join(side ? '\n' : '　');
-    anchor.insertAdjacentElement(side ? 'beforeend' : 'afterend', info);
+    if (times.length) {
+        const time = document.createElement('div');
+        time.className = 'QuestionTime-xiu';
+        time.style.cssText = 'color: #9098ac; margin-top: 5px; font-size: 13px; font-style: italic; white-space: pre-line;';
+        time.textContent = times.join('\n');
+        info.append(time);
+    }
+    if (!info.childElementCount) return;
+    info.className = 'zhihuE-QuestionInfo';
+    if (side) side.append(info);
+    else title.after(info);
 }
 
 
@@ -1748,8 +1796,10 @@ function switchHome() {
                 blockType('question'); //                                      屏蔽指定类别（视频/文章等）
                 defaultCollapsedAnswer(); //                                   默认收起回答
             }
-            setInterval(function(){topTime_('.ContentItem.AnswerItem', 'ContentItem-meta')}, 300); // 置顶显示时间
-            setTimeout(function(){question_time(); question_author()}, 100); //问题创建时间 + 显示问题作者
+            setInterval(function(){
+                topTime_('.ContentItem.AnswerItem', 'ContentItem-meta');
+                question_info();
+            }, 300);
             questionInvitation(); //                                           默认折叠邀请
 
         } else if (location.pathname === '/search') { //          搜索结果页 //
