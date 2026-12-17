@@ -8,10 +8,8 @@
 
 | 脚本 | 主要功能 | 远程安装 |
 | --- | --- | --- |
-| [知乎美化](./Zhihu-Beautification.user.js) | 自定义阅读宽度、暗黑模式、滚动时隐藏顶栏、限制图片高度 | [安装知乎美化](https://raw.githubusercontent.com/Linmiao010/ZhihuScript/master/Zhihu-Beautification.user.js) |
-| [知乎增强](./Zhihu-Enhanced.user.js) | 快捷收起回答和评论、按用户或关键词过滤内容、置顶发布时间、直达问题 | [安装知乎增强](https://raw.githubusercontent.com/Linmiao010/ZhihuScript/master/Zhihu-Enhanced.user.js) |
-
-安装链接指向本仓库 `master` 分支。若点击后只看到源码，复制安装链接到 Tampermonkey 的 **管理面板 → 实用工具 → 从 URL 安装**，每次安装一个脚本。已安装原版时，请避免同时启用同一脚本的两个版本。
+| [知乎美化](./Zhihu-Beautification.user.js) | 自定义阅读宽度、暗黑模式、滚动时隐藏顶栏、限制图片高度 | [安装](https://raw.githubusercontent.com/Linmiao010/ZhihuScript/master/Zhihu-Beautification.user.js) |
+| [知乎增强](./Zhihu-Enhanced.user.js) | 快捷收起回答和评论、按用户或关键词过滤内容、置顶发布时间、直达问题 | [安装](https://raw.githubusercontent.com/Linmiao010/ZhihuScript/master/Zhihu-Enhanced.user.js) |
 
 ## 使用
 
