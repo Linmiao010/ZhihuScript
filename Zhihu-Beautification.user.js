@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎美化
-// @version      1.5.26
+// @version      1.5.27
 // @author       X.I.U
-// @description  宽屏显示、暗黑模式（4种）、暗黑模式跟随浏览器、屏蔽首页活动广告、隐藏文章开头大图、调整图片最大高度、向下翻时自动隐藏顶栏
+// @description  宽屏显示、暗黑模式（4种）、暗黑模式跟随浏览器、屏蔽首页活动广告、隐藏列表中的文章封面、调整图片最大高度、向下翻时自动隐藏顶栏
 // @match        *://www.zhihu.com/*
 // @match        *://zhuanlan.zhihu.com/*
 // @exclude      https://www.zhihu.com/signin*
@@ -30,14 +30,15 @@
         ['menu_widescreenDisplayQuestion', '问题页', '宽屏显示', true],
         ['menu_widescreenDisplaySearch', '搜索页、话题页', '宽屏显示', true],
         ['menu_widescreenDisplayCollection', '收藏页', '宽屏显示', true],
-        ['menu_widescreenDisplayPost', '文章页(暂不可用)', '宽屏显示', false],
+        // 旧版已将暂不可用的文章选项写为 false。新版单栏独立保存，首次启用后仍可手动关闭。
+        ['menu_widescreenDisplayArticle', '文章页', '宽屏显示', true],
         ['menu_widescreenDisplayPeople', '用户主页', '用户主页', false],
         ['menu_widescreenDisplayWidth', '宽屏宽度', '宽屏宽度 (默认 1000)', '1000'],
         ['menu_darkMode', '暗黑模式', '暗黑模式', true],
         ['menu_darkModeType', '暗黑模式切换（1~4）', '暗黑模式切换', 1],
         ['menu_darkModeAuto', '暗黑模式跟随浏览器', '暗黑模式跟随浏览器', false],
         ['menu_picHeight', '调整图片最大高度', '调整图片最大高度', true],
-        ['menu_postimg', '隐藏文章开头大图', '隐藏文章开头大图', true],
+        ['menu_postimg', '隐藏列表中的文章封面', '隐藏列表中的文章封面', true],
         ['menu_hideTitle', '向下翻时自动隐藏顶栏', '向下翻时自动隐藏顶栏', true]
     ], menu_ID = [];
     for (let i=0;i<menu_ALL.length;i++){ // 如果读取到的值为 null 就写入默认值
@@ -337,11 +338,38 @@ html[data-theme=light] .AppHeader-notifications:not([aria-label=通知])>div:fir
 .CollectionsDetailPage-mainColumn+div {display: none !important;}
 .CollectionsDetailPage {width: min(${width}px, 100%) !important; margin-inline: auto !important;}
 `,
-            style_widescreenDisplayPost = `/* 宽屏显示 - 文章页 */
-.Post-content {min-width: auto !important;}
-.Post-SideActions {left: calc(10vw) !important;}
+            style_widescreenDisplayArticle = `/* 宽屏显示 - 文章阅读页 */
+.AppHeader, .AppHeader-inner, .ColumnPageHeader, .ColumnPageHeader-content {
+    min-width: 0 !important; max-width: 100%; box-sizing: border-box;
+}
+.Post-content:not(.Post-content-mobile) {
+    min-width: 0 !important;
+    --container-padding-x: 0px;
+    --container-gap: 0px;
+}
+/* 新版的主栏、封面和正文外层没有固定类名，按 article 和右栏的相对位置定位。 */
+.Post-content > div:has(> [data-tshape-right-sidebar]), .Post-Row-Content,
+.Post-content > .Post-NormalMain, .Post-content > .Post-NormalSub {
+    width: min(${width}px, 100%, 100vw - 40px) !important; margin-inline: auto !important; box-sizing: border-box;
+}
+.Post-content > div:has(> [data-tshape-right-sidebar]) > div:has(article.Post-Main),
+.Post-Row-Content-left {
+    width: 100% !important; min-width: 0; padding-inline: 0 !important; box-sizing: border-box;
+}
+.Post-content div:has(> article.Post-NormalMain), .Post-content > article.Post-NormalMain {
+    padding-inline: min(20px, 3vw) !important; box-sizing: border-box;
+}
+.Post-NormalMain, .Post-NormalMain > .Post-Header, .Post-NormalMain > .Post-RichTextContainer {
+    width: 100%; max-width: 100%; box-sizing: border-box;
+}
 .Post-Row-Content-right {display: none !important;}
-.Post-Row-Content, .Post-Row-Content-left, .RichContent-actions {width: min(${width}px, 100%) !important;}
+.Post-content .RichContent-actions:not(.is-fixed) {width: 100% !important;}
+`,
+            style_articleDark = `
+html[data-theme=dark] .Post-content > div:has(> [data-tshape-right-sidebar]) > div:has(article.Post-Main),
+html[data-theme=dark] .Post-content .Post-Row-Content .Post-Row-Content-left,
+html[data-theme=dark] .Post-content > article.Post-NormalMain,
+html[data-theme=dark] .Post-content .RichContent-actions {background: #2D333B !important;}
 `,
             style_widescreenDisplayPeople = `/* 宽屏显示 - 用户主页 */
 .Profile-mainColumn {width: inherit !important;}
@@ -353,7 +381,7 @@ html[data-theme=light] .AppHeader-notifications:not([aria-label=通知])>div:fir
 `,
             style_hideTitle = `
 html[data-zhihu-hide-header] :is(header.AppHeader, header.LeanAppHeaderBar, header[role="banner"], .ColumnPageHeader),
-html[data-zhihu-hide-header] div:has(> header.LeanAppHeaderBar) {
+html[data-zhihu-hide-header] div:has(> header.LeanAppHeaderBar:only-child) {
     visibility: hidden !important;
 }
 `,
@@ -527,6 +555,7 @@ html {filter: brightness(65%) sepia(30%) !important;}
 html {filter: brightness(65%) sepia(30%) !important; background-image: url();}
 `
         const {pathname} = location;
+        const article = location.hostname === 'zhuanlan.zhihu.com' && /^\/p\/[^/]+\/?$/.test(pathname);
         const editing = location.hostname === 'zhuanlan.zhihu.com' && /\/(edit|write)(\/|$)/.test(pathname);
         const enabled = menu_value('menu_darkMode');
         const dark = enabled && (!menu_value('menu_darkModeAuto') || systemDark.matches);
@@ -562,13 +591,16 @@ html {filter: brightness(65%) sepia(30%) !important; background-image: url();}
         if (pathname.startsWith('/question/') && menu_value('menu_widescreenDisplayQuestion')) style += style_widescreenLayout + style_widescreenDisplayQuestion;
         if ((pathname === '/search' || /^\/(club|topic)\//.test(pathname)) && menu_value('menu_widescreenDisplaySearch')) style += style_widescreenLayout + style_widescreenDisplaySearch;
         if (pathname.startsWith('/collection/') && menu_value('menu_widescreenDisplayCollection')) style += style_widescreenLayout + style_widescreenDisplayCollection;
-        if (location.hostname === 'zhuanlan.zhihu.com' && !editing && menu_value('menu_widescreenDisplayPost')) style += style_widescreenDisplayPost;
+        if (article && menu_value('menu_widescreenDisplayArticle')) {
+            style += style_widescreenLayout + style_widescreenDisplayArticle;
+            if (dark && mode === 1) style += style_articleDark;
+        }
         if (pathname.startsWith('/people/') && menu_value('menu_widescreenDisplayPeople')) style += style_widescreenLayout + style_widescreenDisplayPeople;
 
         // 调整图片最大高度
         if (menu_value('menu_picHeight')) style += style_4;
-        // 隐藏文章开头大图
-        if (menu_value('menu_postimg')) style += style_2;
+        // 文章页保留原始封面。
+        if (!article && menu_value('menu_postimg')) style += style_2;
 
         styleNode.textContent = style;
         if (!styleNode.isConnected) (document.head || document.documentElement).appendChild(styleNode);
