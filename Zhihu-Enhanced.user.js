@@ -3,7 +3,7 @@
 // @name:zh-CN   知乎增强
 // @name:zh-TW   知乎增強
 // @name:ru      Улучшение Zhihu
-// @version      2.3.32
+// @version      2.3.33
 // @author       X.I.U
 // @description  A more personalized Zhihu experience~
 // @description:zh-CN  移除登录弹窗、屏蔽指定类别（视频、盐选、文章、想法、关注[赞同/关注了XX]等）、屏蔽低赞/低评、屏蔽用户、屏蔽关键词、默认收起回答、快捷收起回答/评论（左键两侧）、快捷回到顶部（右键两侧）、区分问题文章、移除高亮链接、净化搜索热门、净化标题消息、展开问题描述、显示问题作者、默认高清原图（无水印）、置顶显示时间、完整问题时间、直达问题按钮、默认站外直链...
@@ -182,15 +182,15 @@ function getCollapsedAnswerObserver() {
     if (!window._collapsedAnswerObserver) {
         const observer = new MutationObserver(mutations => {
             for (const mutation of mutations) {
-                if (mutation.target.hasAttribute('script-collapsed')) return
+                if (mutation.target.nodeType !== 1 || mutation.target.hasAttribute('script-collapsed')) continue
                 // 短的回答
                 if (mutation.target.classList.contains('RichContent')) {
                     for (const addedNode of mutation.addedNodes) {
                         if (addedNode.nodeType != Node.ELEMENT_NODE) continue
-                        if (addedNode.className != 'RichContent-inner') continue
+                        if (!addedNode.classList.contains('RichContent-inner')) continue
                         if (addedNode.offsetHeight < 400) break
                         //console.log('111',addedNode, addedNode.classList, addedNode.classList.contains('RichContent-inner'), addedNode.offsetHeight, addedNode.textContent.length)
-                        const button = mutation.target.querySelector('.ContentItem-actions.Sticky [data-zop-retract-question]');
+                        const button = mutation.target.querySelector('.ContentItem-actions [data-zop-retract-question]');
                         if (button) {
                             mutation.target.setAttribute('script-collapsed', '');
                             button.click();
@@ -199,7 +199,7 @@ function getCollapsedAnswerObserver() {
                     }
                 // 长的回答
                 } else if (mutation.target.tagName === 'DIV' && !mutation.target.style.cssText && !mutation.target.className) {
-                    if (mutation.target.parentElement.hasAttribute('script-collapsed')) return
+                    if (!mutation.target.parentElement || mutation.target.parentElement.hasAttribute('script-collapsed')) continue
                     //console.log('222',mutation.target, mutation.target.querySelector('.ContentItem-actions.Sticky [data-zop-retract-question]'))
                     const button = mutation.target.querySelector('.ContentItem-actions.Sticky [data-zop-retract-question]');
                     if (button) {
@@ -220,6 +220,7 @@ function getCollapsedAnswerObserver() {
         observer.end = function() {
             if (this._active) {
                 this.disconnect();
+                this._active = false;
             }
         }
 
@@ -245,16 +246,22 @@ function defaultCollapsedAnswer() {
 // 一键收起回答+评论（全部）
 function collapsedAnswer() {
     if (!menu_value('menu_collapsedAnswer')) return
-    //console.log('1111', document.querySelector('.CornerAnimayedFlex'))
-    if (document.querySelector('.CornerAnimayedFlex') && !document.getElementById('collapsed-button')) {
+    const corner = document.querySelector('.CornerAnimayedFlex:not(.CornerAnimayedFlex--kanshanEntry)');
+    if ((corner || document.querySelector('.Topstory, .QuestionPage')) && !document.getElementById('collapsed-button')) {
         // 向网页中插入收起全部回答按钮+样式+绑定点击事件
-        document.head.appendChild(document.createElement('style')).textContent = '.CornerButton{margin-bottom:8px !important;}.CornerButtons{bottom:25px !important;} .CornerAnimayedFlex {height: auto;}';
-        document.querySelector('.CornerAnimayedFlex').insertAdjacentHTML('afterBegin', '<button id="collapsed-button" data-tooltip="收起全部回答/评论" data-tooltip-position="left" data-tooltip-will-hide-on-click="false" aria-label="收起全部回答/评论" type="button" class="' + document.querySelector('.CornerAnimayedFlex>button').className + '"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" color="var(--MapText02A)" class="Zi Zi--ArrowUpward" fill="currentColor" style="-webkit-transform: rotate(180deg);transform: rotate(180deg);"><path d="M4.336 10.07a.875.875 0 0 1 .094-1.234l7-6 .003-.002a.87.87 0 0 1 .12-.085l.01-.007a.873.873 0 0 1 .131-.061l.012-.004a.874.874 0 0 1 .586 0l.011.004a.872.872 0 0 1 .262.153l.004.002 7 6a.875.875 0 0 1-1.139 1.328l-5.555-4.761V20.5a.875.875 0 0 1-1.75 0V5.403l-5.556 4.761a.875.875 0 0 1-1.233-.095Z"></path></svg></button>');
+        // 回到顶部的动画容器未滚动时高度为 0。按钮与它并列，整组隐藏时则单独定位。
+        const host = corner?.parentElement.getClientRects().length ? corner.parentElement : document.body;
+        const buttonClass = corner?.querySelector('button')?.className || 'Button CornerButton Button--plain';
+        document.head.appendChild(document.createElement('style')).textContent = `
+            #collapsed-button {width: 40px; height: 40px; border-radius: 50%; margin-bottom: 8px; align-self: center; cursor: pointer;}
+            body > #collapsed-button {position: fixed; right: 12px; bottom: 24px; z-index: 3;}
+        `;
+        host.insertAdjacentHTML(host === document.body ? 'beforeend' : 'afterbegin', '<button id="collapsed-button" data-tooltip="收起全部回答/评论" data-tooltip-position="left" data-tooltip-will-hide-on-click="false" aria-label="收起全部回答/评论" type="button" class="' + buttonClass + '"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" color="var(--MapText02A)" class="Zi Zi--ArrowUpward" fill="currentColor" style="-webkit-transform: rotate(180deg);transform: rotate(180deg);"><path d="M4.336 10.07a.875.875 0 0 1 .094-1.234l7-6 .003-.002a.87.87 0 0 1 .12-.085l.01-.007a.873.873 0 0 1 .131-.061l.012-.004a.874.874 0 0 1 .586 0l.011.004a.872.872 0 0 1 .262.153l.004.002 7 6a.875.875 0 0 1-1.139 1.328l-5.555-4.761V20.5a.875.875 0 0 1-1.75 0V5.403l-5.556 4.761a.875.875 0 0 1-1.233-.095Z"></path></svg></button>');
         document.getElementById('collapsed-button').onclick = function () {
 
             // 收起所有评论（悬浮的 [收起评论]）
             document.querySelectorAll('.Comments-container').forEach(function (el) {
-                let commentCollapseButton = getXpath('//button[text()="收起评论"]', el)
+                let commentCollapseButton = getXpath('.//button[text()="收起评论"]', el)
                 if (commentCollapseButton) commentCollapseButton.click();
             });
             // 收起所有评论（固定的 [收起评论]）
@@ -265,13 +272,9 @@ function collapsedAnswer() {
             if (location.pathname === '/' || location.pathname === '/hot' || location.pathname === '/follow') {// 对于首页的关注、推荐、热榜
                 document.querySelectorAll('.ContentItem-rightButton').forEach(function (el) {if (el.hasAttribute('data-zop-retract-question')) {el.click();};});
             } else {
-                // 被 getCollapsedAnswerObserver 函数收起过的，固定 [收起] 按钮
-                document.querySelectorAll('[script-collapsed]').forEach(function(scriptCollapsed) {scriptCollapsed.querySelectorAll('.ContentItem-actions [data-zop-retract-question], .ContentItem-actions.Sticky [data-zop-retract-question]').forEach(function(button) {button.click();});})
-                // 被 getCollapsedAnswerObserver 函数收起过的，悬浮 [收起] 按钮（悬浮底部的横栏）
-                document.querySelectorAll('.RichContent:not([script-collapsed]) .ContentItem-actions.Sticky [data-zop-retract-question]').forEach(function(button) {
-                    let el = button.parentElement;
-                    while (!el.classList.contains('RichContent')) {el = el.parentElement;}
-                    if (el) el.setAttribute('script-collapsed', '');
+                // 新版问题页的收起按钮也可能在非悬浮操作栏中。
+                document.querySelectorAll('.RichContent .ContentItem-actions [data-zop-retract-question]').forEach(function(button) {
+                    button.closest('.RichContent').setAttribute('script-collapsed', '');
                     button.click();
                 })
 
@@ -291,14 +294,25 @@ function collapsedAnswer() {
 }
 
 
+// 新版在主栏两侧插入空的弹性占位块，点击会落在占位块或主栏的祖先上。
+function isPageMargin(event, selector) {
+    const column = document.querySelector(selector);
+    const target = event.target;
+    if (!column || target === column) return false;
+    const spacer = target.matches('div:empty') && target.parentElement?.querySelector(':scope > aside nav');
+    if (!(spacer ? target.parentElement : target).contains(column)) return false;
+    const rect = column.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right;
+}
+
 // 收起当前回答、评论（监听点击事件，点击网页两侧空白处）
-function collapsedNowAnswer(selectors) {
-    backToTop(selectors) // 快捷回到顶部
+function collapsedNowAnswer(selectors, useColumn = false) {
+    backToTop(selectors, useColumn) // 快捷回到顶部
     if (!menu_value('menu_collapsedNowAnswer')) return
-    let element = document.querySelector(selectors)
+    let element = useColumn ? document : document.querySelector(selectors)
     if (element) {
-        element.onclick = function(event){
-            if (event.target == this) {
+        element.addEventListener('click', function(event){
+            if (useColumn ? isPageMargin(event, selectors) : event.target === this) {
                 // 下面这段主要是 [收起回答]，顺便 [收起评论]（如果展开了的话）
                 let rightButton = document.querySelector('.ContentItem-actions.Sticky.RichContent-actions.is-fixed.is-bottom')
                 if (rightButton) { // 悬浮在底部的 [收起回答]（此时正在浏览回答内容 [中间区域]）
@@ -382,8 +396,8 @@ function collapsedNowAnswer(selectors) {
                             for (let el of commentCollapseButton_1) {
                                 if (isElementInViewport(el)) {
                                     let parentElement = findParentElement(el, 'List-item') || findParentElement(el, 'Card '),
-                                        commentCollapseButton = parentElement.querySelector('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
-                                    if (commentCollapseButton.textContent.indexOf('收起评论') > -1) {
+                                        commentCollapseButton = parentElement?.querySelector('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
+                                    if (commentCollapseButton?.textContent.includes('收起评论')) {
                                         //console.log('999')
                                         commentCollapseButton.click()
                                         if (!isElementInViewport(commentCollapseButton)) {console.log(parentElement,parentElement.offsetTop,parentElement.offsetHeight);scrollTo(0,parentElement.offsetTop+parentElement.offsetHeight-50)}
@@ -399,9 +413,9 @@ function collapsedNowAnswer(selectors) {
                                 for (let el of commentCollapseButton_2) {
                                     if (isElementInViewport(el)) {
                                         let parentElement = findParentElement(el, 'List-item') || findParentElement(el, 'Card '),
-                                            commentCollapseButton = parentElement.querySelector('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
+                                            commentCollapseButton = parentElement?.querySelector('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
                                         //console.log(commentCollapseButton)
-                                        if (commentCollapseButton.textContent.indexOf('收起评论') > -1) {
+                                        if (commentCollapseButton?.textContent.includes('收起评论')) {
                                             //console.log('101010')
                                             commentCollapseButton.click()
                                             if (!isElementInViewport(commentCollapseButton)) {console.log(parentElement,parentElement.offsetTop,parentElement.offsetHeight);scrollTo(0,parentElement.offsetTop+parentElement.offsetHeight-50)}
@@ -414,22 +428,22 @@ function collapsedNowAnswer(selectors) {
                     }
                 }
             }
-        }
+        })
     }
 }
 
 
 // 回到顶部（监听点击事件，鼠标右键点击网页两侧空白处）
-function backToTop(selectors) {
+function backToTop(selectors, useColumn = false) {
     if (!menu_value('menu_backToTop')) return
-    let element = document.querySelector(selectors)
+    let element = useColumn ? document : document.querySelector(selectors)
     if (element) {
-        element.oncontextmenu = function(event){
-            if (event.target == this) {
+        element.addEventListener('contextmenu', function(event){
+            if (useColumn ? isPageMargin(event, selectors) : event.target === this) {
                 event.preventDefault();
                 window.scrollTo(0,0)
             }
-        }
+        })
     }
 }
 
@@ -570,7 +584,7 @@ function blockUsers(type) {
                 let item = item1.querySelector('.ContentItem.AnswerItem, .ContentItem.ArticleItem'); // 用户名所在元素
                 if (item) {
                     for (const keyword of menu_value('menu_customBlockUsers')) { // 遍历用户名黑名单
-                        if (keyword != '' && item.dataset.zop.indexOf('authorName":"' + keyword + '",') > -1) { // 找到就删除该信息流
+                        if (keyword != '' && item.dataset.zop?.indexOf('authorName":"' + keyword + '",') > -1) { // 找到就删除该信息流
                             console.log('已屏蔽：' + item.dataset.zop);
                             item1.hidden = true;
                             break;
@@ -594,7 +608,7 @@ function blockUsers(type) {
                         let item = target.querySelector('.ContentItem.AnswerItem, .ContentItem.ArticleItem'); // 用户名所在元素
                         if (item) {
                             for (const keyword of menu_value('menu_customBlockUsers')) { // 遍历用户名黑名单
-                                if (keyword != '' && item.dataset.zop.indexOf('authorName":"' + keyword + '",') > -1) { // 找到就删除该信息流
+                                if (keyword != '' && item.dataset.zop?.indexOf('authorName":"' + keyword + '",') > -1) { // 找到就删除该信息流
                                     console.log('已屏蔽：' + item.dataset.zop);
                                     target.hidden = true;
                                     break;
@@ -619,7 +633,7 @@ function blockUsers(type) {
                         let item1 = target.querySelector('.ContentItem.AnswerItem');
                         if (item1) {
                             menu_value('menu_customBlockUsers').forEach(function(item2){ // 遍历用户黑名单
-                                if (item1.dataset.zop.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
+                                if (item1.dataset.zop?.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
                                     console.log('已屏蔽：' + item1.dataset.zop)
                                     target.hidden = true;
                                 }
@@ -638,7 +652,7 @@ function blockUsers(type) {
                         let item1 = item.querySelector('.ContentItem.AnswerItem');
                         if (item1) {
                             menu_value('menu_customBlockUsers').forEach(function(item2){ // 遍历用户黑名单
-                                if (item1.dataset.zop.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
+                                if (item1.dataset.zop?.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
                                     console.log('已屏蔽：' + item1.dataset.zop)
                                     item.hidden = true;
                                 }
@@ -662,7 +676,7 @@ function blockUsers(type) {
             let item1 = item.querySelector('.ContentItem.AnswerItem');
             if (item1) {
                 menu_value('menu_customBlockUsers').forEach(function(item2){ // 遍历用户黑名单
-                    if (item1.dataset.zop.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
+                    if (item1.dataset.zop?.indexOf('authorName":"' + item2 + '",') > -1) { // 找到就删除该回答
                         console.log('已屏蔽：' + item1.dataset.zop)
                         item.hidden = true;
                     }
@@ -1082,7 +1096,7 @@ function blockType(type) {
         addSetInterval_(name);
     } else if (type === 'question') { // 问题页
         if (!menu_value('menu_blockTypeVideo')) return
-        document.lastChild.appendChild(document.createElement('style')).textContent = `.VideoAnswerPlayer, .VideoAnswerPlayer video, .VideoAnswerPlayer-video, .VideoAnswerPlayer-iframe {display: none !important;}`;
+        document.head.appendChild(document.createElement('style')).textContent = `.VideoAnswerPlayer, .VideoAnswerPlayer video, .VideoAnswerPlayer-video, .VideoAnswerPlayer-iframe {display: none !important;}`;
         name = '.VideoAnswerPlayer'
         document.querySelectorAll(name).forEach(function(item){blockType_(item);})
     } else if (type === 'follow') { // 首页 - 关注
@@ -1093,7 +1107,7 @@ function blockType(type) {
         document.querySelectorAll(name).forEach(function(item){blockType_(item);})
     } else { // 首页
         if (!menu_value('menu_blockTypeVideo') && !menu_value('menu_blockTypeArticle') && !menu_value('menu_blockTypePin')) return
-        if (menu_value('menu_blockTypeVideo')) document.lastChild.appendChild(document.createElement('style')).textContent = `.Card .ZVideoItem-video, .VideoAnswerPlayer video, nav.TopstoryTabs > a[aria-controls="Topstory-zvideo"] {display: none !important;}`;
+        if (menu_value('menu_blockTypeVideo')) document.head.appendChild(document.createElement('style')).textContent = `.Card .ZVideoItem-video, .VideoAnswerPlayer video, nav.TopstoryTabs > a[aria-controls="Topstory-zvideo"] {display: none !important;}`;
         name = 'h2.ContentItem-title a:not(.zhihu_e_toQuestion)'
         if (menu_value('menu_blockTypePin')) name = 'h2.ContentItem-title a:not(.zhihu_e_toQuestion), .ContentItem.PinItem'
         document.querySelectorAll(name).forEach(function(item){blockType_(item);})
@@ -1286,10 +1300,10 @@ function addToQuestion() {
 
     // 一开始加载的信息流 + 添加按钮样式
     if (location.pathname === '/search') {
-        document.lastChild.appendChild(document.createElement('style')).textContent = `a.zhihu_e_toQuestion {font-size: 13px !important;font-weight: normal !important;padding: 1px 6px 0 !important;border-radius: 2px !important;display: inline-block !important;vertical-align: top !important;height: 20.67px !important;line-height: 20.67px !important;margin-top: 2px !important;}`;
+        document.head.appendChild(document.createElement('style')).textContent = `a.zhihu_e_toQuestion {font-size: 13px !important;font-weight: normal !important;padding: 1px 6px 0 !important;border-radius: 2px !important;display: inline-block !important;vertical-align: top !important;height: 20.67px !important;line-height: 20.67px !important;margin-top: 2px !important;}`;
         addSetInterval_('h2.ContentItem-title a:not(.zhihu_e_tips)');
     } else {
-        document.lastChild.appendChild(document.createElement('style')).textContent = `a.zhihu_e_toQuestion {font-size: 13px !important;font-weight: normal !important;padding: 1px 6px 0 !important;border-radius: 2px !important;display: inline-block !important;vertical-align: top !important;margin-top: 4px !important;}`;
+        document.head.appendChild(document.createElement('style')).textContent = `a.zhihu_e_toQuestion {font-size: 13px !important;font-weight: normal !important;padding: 1px 6px 0 !important;border-radius: 2px !important;display: inline-block !important;vertical-align: top !important;margin-top: 4px !important;}`;
         document.querySelectorAll('h2.ContentItem-title a:not(.zhihu_e_tips)').forEach(function(item){addTypeTips_(item);})
     }
 
@@ -1342,35 +1356,31 @@ function questionRichTextMore() {
 
 // 移除登录弹窗
 function removeLogin() {
-    const removeLoginModal = (mutationsList, observer) => {
-        for (const mutation of mutationsList) {
+    const profile = location.hostname === 'zhuanlan.zhihu.com' ? '.ColumnPageHeader-profile' : '.AppHeader-profile';
+    if (document.querySelector(profile + ' > .AppHeader-menu')) return;
+
+    // 仅关闭登录弹窗。页面上常驻的登录按钮不应导致其他新增节点（包括样式）被删除。
+    function closeLogin(root) {
+        const form = root.closest?.('.signFlowModal') || root.querySelector('.signFlowModal');
+        const login = form || getXpath('descendant-or-self::button[normalize-space(.)="立即登录/注册"]', root);
+        if (!login) return;
+        const modal = login.closest('.Modal-wrapper') || login.closest('.Modal, [role="dialog"]') || form;
+        modal?.querySelector('.Modal-closeButton, button[aria-label="关闭"]')?.click();
+    }
+    closeLogin(document);
+    const observer = new MutationObserver(mutations => {
+        for (const mutation of mutations) {
             for (const target of mutation.addedNodes) {
-                if (target.nodeType != 1) return
-                if (target.querySelector('.signFlowModal')) {
-                    let button = target.querySelector('.Button.Modal-closeButton.Button--plain');
-                    if (button) button.click();
-                } else if (getXpath('//button[text()="立即登录/注册"]',target)) {
-                    target.remove();
-                }
+                if (target.nodeType === 1) closeLogin(target);
             }
         }
-    };
-
-    // 未登录时才会监听并移除登录弹窗
-    if(location.hostname === 'zhuanlan.zhihu.com') { // 如果是文章页
-        if (!document.querySelector('.ColumnPageHeader-profile>.AppHeader-menu')) { // 未登录
-            const observer = new MutationObserver(removeLoginModal);
-            observer.observe(document, { childList: true, subtree: true });
-            if (getXpath('//button[text()="登录/注册"]')) getXpath('//button[text()="登录/注册"]').outerHTML = '<a class="Button AppHeader-login Button--blue" href="https://www.zhihu.com/signin" target="_blank">登录/注册</a>'; // [登录] 按钮跳转至登录页面
-        }
-    } else { // 不是文章页
-        if (!document.querySelector('.AppHeader-profile>.AppHeader-menu')) { // 未登录
-            const observer = new MutationObserver(removeLoginModal);
-            observer.observe(document, { childList: true, subtree: true });
-            document.lastElementChild.appendChild(document.createElement('style')).textContent = '.Question-mainColumnLogin, button.AppHeader-login {display: none !important;}'; // 屏蔽问题页中间的登录提示
-            if (getXpath('//button[text()="登录/注册"]')) getXpath('//button[text()="登录/注册"]').outerHTML = '<a class="Button AppHeader-login Button--blue" href="https://www.zhihu.com/signin" target="_blank">登录/注册</a>'; // [登录] 按钮跳转至登录页面
-        }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+    if (location.hostname !== 'zhuanlan.zhihu.com') {
+        document.head.appendChild(document.createElement('style')).textContent = '.Question-mainColumnLogin, button.AppHeader-login {display: none !important;}';
     }
+    const loginButton = getXpath('//button[text()="登录/注册"]');
+    if (loginButton) loginButton.outerHTML = '<a class="Button AppHeader-login Button--blue" href="https://www.zhihu.com/signin" target="_blank">登录/注册</a>';
 }
 
 // 净化标题消息
@@ -1411,12 +1421,13 @@ function cleanTitles() {
 function cleanSearch() {
     if (!menu_value('menu_cleanSearch')) return
 
-    const el = document.querySelector('.SearchBar-input > input');
+    const el = document.querySelector('.SearchBar-input > input, header.LeanAppHeaderBar input.Input');
+    if (!el) return;
     const observer = new MutationObserver((mutationsList, observer) => {
         if (mutationsList[0].attributeName === 'placeholder' && mutationsList[0].target.placeholder != '') mutationsList[0].target.placeholder = '';
     });
     el.placeholder = '';
-    observer.observe(el, { attributes: true });
+    observer.observe(el, { attributeFilter: ['placeholder'] });
     document.documentElement.appendChild(document.createElement('style')).textContent = '.AutoComplete-group > .SearchBar-label:not(.SearchBar-label--history), .AutoComplete-group > [id^="AutoComplete2-topSearch-"], .AutoComplete-group > [id^="AutoComplete3-topSearch-"] {display: none !important;}';
 }
 
@@ -1485,11 +1496,36 @@ function getXpath(xpath, contextNode, doc = document) {
 // 显示问题作者
 function question_author() {
     if (document.querySelector('.BrandQuestionSymbol, .QuestionAuthor, .SpecialQuestionAuthor')) return
-    let qJson = JSON.parse(document.querySelector('#js-initialData').textContent).initialState.entities.questions[/\d+/.exec(location.pathname)[0]].author,
-        html = `<div class="BrandQuestionSymbol"><a class="BrandQuestionSymbol-brandLink" href="/people/${qJson.urlToken}"><img role="presentation" src="${qJson.avatarUrl}" class="BrandQuestionSymbol-logo" alt=""><span class="BrandQuestionSymbol-name">${qJson.name}</span></a><div class="BrandQuestionSymbol-divider" style="margin-left: 5px;margin-right: 10px;"></div></div>`;
-        //html = `<div class="QuestionAuthor"><div class="AuthorInfo AuthorInfo--plain" itemprop="author" itemscope="" itemtype="http://schema.org/Person"><div class="AuthorInfo"><span class="UserLink AuthorInfo-avatarWrapper"><div class="Popover"><div id="Popover18-toggle" aria-haspopup="true" aria-expanded="false" aria-owns="Popover18-content"><a class="UserLink-link" data-za-detail-view-element_name="User" target="_blank" href="${qJson.urlToken}"><img class="Avatar AuthorInfo-avatar" width="24" height="24" src="${qJson.avatarUrl}"></a></div></div></span><div class="AuthorInfo-content"><div class="AuthorInfo-head"><span class="UserLink AuthorInfo-name"><div class="Popover"><div id="Popover19-toggle" aria-haspopup="true" aria-expanded="false" aria-owns="Popover19-content"><a class="UserLink-link" data-za-detail-view-element_name="User" target="_blank" href="${qJson.urlToken}">${qJson.name}</a></div></div></span></div></div></div></div></div>`
-    document.querySelector('.QuestionHeader-topics').insertAdjacentHTML('beforebegin', html);
-    //document.querySelector('.QuestionPage h1.QuestionHeader-title').insertAdjacentHTML('afterend', html);
+    const topics = document.querySelector('.QuestionHeader-topics');
+    const anchor = topics || document.querySelector('.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] > h1');
+    const data = document.getElementById('js-initialData');
+    const id = location.pathname.match(/\/question\/(\d+)/)?.[1];
+    if (!anchor || !data || !id) return;
+    let author;
+    try {
+        author = JSON.parse(data.textContent)?.initialState?.entities?.questions?.[id]?.author;
+    } catch {
+        return;
+    }
+    if (!author?.name) return;
+    const info = document.createElement('div');
+    info.className = 'BrandQuestionSymbol';
+    const link = document.createElement('a');
+    link.className = 'BrandQuestionSymbol-brandLink';
+    if (author.urlToken) link.href = '/people/' + encodeURIComponent(author.urlToken);
+    if (author.avatarUrl) {
+        const avatar = document.createElement('img');
+        avatar.className = 'BrandQuestionSymbol-logo';
+        avatar.alt = '';
+        avatar.src = author.avatarUrl;
+        link.append(avatar);
+    }
+    const name = document.createElement('span');
+    name.className = 'BrandQuestionSymbol-name';
+    name.textContent = author.name;
+    link.append(name);
+    info.append(link);
+    anchor.insertAdjacentElement(topics ? 'beforebegin' : 'afterend', info);
 }
 
 
@@ -1555,9 +1591,21 @@ function topTime_publishTop(t, _this, _class) {
 
 // 问题创建时间
 function question_time() {
-    if (!(document.querySelector('.QuestionPage .QuestionHeader-side .QuestionTime-xiu'))) {
-        document.querySelector('.QuestionPage .QuestionHeader-side').insertAdjacentHTML('beforeEnd', '<div class="QuestionTime-xiu" style="color: #9098ac; margin-top: 5px; font-size: 13px; font-style: italic;"><p>创建时间：' + getUTC8(new Date(document.querySelector('.QuestionPage > meta[itemprop=dateCreated]').content)) + '</p><p>最后编辑：' + getUTC8(new Date(document.querySelector('.QuestionPage > meta[itemprop=dateModified]').content)) + '</p></div>');
+    if (document.querySelector('.QuestionPage .QuestionTime-xiu')) return;
+    const side = document.querySelector('.QuestionPage .QuestionHeader-side');
+    const anchor = side || document.querySelector('.QuestionPage > [data-za-detail-view-path-module="QuestionDescription"] > h1');
+    if (!anchor) return;
+    const times = [];
+    for (const [key, label] of [['dateCreated', '创建时间'], ['dateModified', '最后编辑']]) {
+        const value = document.querySelector('.QuestionPage > meta[itemprop=' + key + ']')?.content;
+        if (value && !isNaN(Date.parse(value))) times.push(label + '：' + getUTC8(new Date(value)));
     }
+    if (!times.length) return;
+    const info = document.createElement('div');
+    info.className = 'QuestionTime-xiu';
+    info.style.cssText = 'color: #9098ac; margin-top: 5px; font-size: 13px; font-style: italic; white-space: pre-line;';
+    info.textContent = times.join(side ? '\n' : '　');
+    anchor.insertAdjacentElement(side ? 'beforeend' : 'afterend', info);
 }
 
 
@@ -1633,8 +1681,9 @@ function blockHotOther() {
     const blockLive_content = (mutationsList, observer) => {
         for (const mutation of mutationsList) {
             for (const target of mutation.addedNodes) {
-                if (target.classList.contains('.HotItem')) {
+                if (target.nodeType === 1 && (target.matches('.HotItem') || target.querySelector('.HotItem'))) {
                     block();
+                    return;
                 }
             }
         }
@@ -1647,14 +1696,14 @@ function blockHotOther() {
     block();
 }
 
-// 将关注/推荐/热榜/专栏的选项去掉默认的点击事件改成静态链接（针对首页互相切换（知乎这里切换是动态加载的），为了避免功能交叉混乱
-// 针对所有页面
+// 按普通链接打开各信息流，避免站内切换后沿用上一个页面的过滤规则。
 function switchHome() {
-    document.querySelectorAll('header.AppHeader nav').forEach((a)=>{a.outerHTML = a.outerHTML;})
-}
-// 针对首页几个页面
-function switchHomeRecommend() {
-    document.querySelectorAll('header.AppHeader nav>a:not([target])[href="https://www.zhihu.com/"]').forEach((a)=>{a.addEventListener('click', function(e){e.preventDefault();document.cookie='tst=r; expires=Thu, 18 Dec 2099 12:00:00 GMT; domain=.zhihu.com; path=/';location.href=this.href;return false;})})
+    document.addEventListener('click', event => {
+        const link = event.target.closest('header:is(.AppHeader, .LeanAppHeaderBar) nav a[href]:not([target])');
+        if (!link || link.origin !== location.origin || !['/', '/hot', '/follow', '/column-square', '/ring-feeds'].includes(link.pathname)) return;
+        if (link.pathname === '/') document.cookie = 'tst=r; expires=Thu, 18 Dec 2099 12:00:00 GMT; domain=.zhihu.com; path=/';
+        event.stopPropagation();
+    }, true);
 }
 
 (function() {
@@ -1687,8 +1736,7 @@ function switchHomeRecommend() {
 
         if (location.pathname.indexOf('question') > -1 && location.href.indexOf('/log') == -1) { //       回答页 //
             if (location.pathname.indexOf('waiting') == -1) {
-                collapsedNowAnswer('.QuestionPage'); //                        收起当前回答 + 快捷返回顶部
-                collapsedNowAnswer('.QuestionPage>#AnswerFormPortalContainer+div>div:first-child'); //收起当前回答 + 快捷返回顶部
+                collapsedNowAnswer('.QuestionPage .Question-mainColumn', true); // 收起当前回答 + 快捷返回顶部
                 questionRichTextMore(); //                                     展开问题描述
                 if (location.pathname.indexOf('answer') == -1) { //  问题页而不是回答页
                     blockLowCount('question'); //                              屏蔽低赞/低评回答/文章
@@ -1763,13 +1811,11 @@ function switchHomeRecommend() {
             setInterval(function(){topTime_('.ContentItem.PinItem', 'ContentItem-meta')}, 300); // 置顶显示时间
 
         } else if (['/','/hot','/follow','/column-square','/ring-feeds'].indexOf(location.pathname) !== -1) { //    首页 //
-            switchHomeRecommend(); // 针对首页推荐
             // 解决屏蔽类别后，因为首页信息流太少而没有滚动条导致无法加载更多内容的问题
             document.lastElementChild.appendChild(document.createElement('style')).textContent = '.Topstory-container {min-height: 1500px;}';
-            if (menu_value('menu_blockTypeVideo')) document.lastChild.appendChild(document.createElement('style')).textContent = `.Card .ZVideoItem-video, nav.TopstoryTabs > a[aria-controls="Topstory-zvideo"] {display: none !important;}`;
+            if (menu_value('menu_blockTypeVideo')) document.head.appendChild(document.createElement('style')).textContent = `.Card .ZVideoItem-video, nav.TopstoryTabs > a[aria-controls="Topstory-zvideo"] {display: none !important;}`;
 
-            collapsedNowAnswer('.App-main .Topstory'); //                      收起当前回答 + 快捷返回顶部
-            collapsedNowAnswer('.App-main .Topstory-container'); //            收起当前回答 + 快捷返回顶部
+            collapsedNowAnswer('.Topstory .Topstory-mainColumn', true); //     收起当前回答 + 快捷返回顶部
             if (location.pathname !== '/column-square'){ // 不是首页 - 专栏时
                 setInterval(function(){topTime_('.TopstoryItem', 'ContentItem-meta')}, 300); // 置顶显示时间
                 addTypeTips(); //                                                  区分问题文章
