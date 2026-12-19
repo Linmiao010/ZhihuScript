@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         知乎美化
-// @version      1.5.27
+// @version      1.5.28
 // @author       X.I.U
 // @description  宽屏显示、暗黑模式（4种）、暗黑模式跟随浏览器、屏蔽首页活动广告、隐藏列表中的文章封面、调整图片最大高度、向下翻时自动隐藏顶栏
 // @match        *://www.zhihu.com/*
@@ -332,6 +332,11 @@ html[data-theme=light] .AppHeader-notifications:not([aria-label=通知])>div:fir
 .SearchMain, .App-main>[data-za-detail-view-path-module=TopicItem]>div:first-child {width: inherit !important;}
 .SearchMain+div,  .App-main>[data-za-detail-view-path-module=TopicItem]>div:not(:first-child) {display: none !important;}
 .Search-container, .App-main>[data-za-detail-view-path-module=TopicItem] {width: min(${width}px, 100%) !important; margin-inline: auto !important;}
+.Search-container {max-width: var(--container-main-column-width, 100%); box-sizing: border-box;}
+/* 新版主栏把列表内边距设为 0。恢复卡片留白，悬浮操作栏已按正文宽度定位。 */
+.SearchMain {--zhc-padding-horizontal: 20px;}
+.SearchMain .ContentItem-actions.is-fixed {--zhc-padding-horizontal: 0px;}
+.SearchTabs-inner {box-sizing: border-box; padding-inline: 20px;}
 `,
             style_widescreenDisplayCollection = `/* 宽屏显示 - 收藏页 */
 .CollectionsDetailPage-mainColumn {width: inherit !important;}

@@ -3,7 +3,7 @@
 // @name:zh-CN   知乎增强
 // @name:zh-TW   知乎增強
 // @name:ru      Улучшение Zhihu
-// @version      2.3.34
+// @version      2.3.35
 // @author       X.I.U
 // @description  A more personalized Zhihu experience~
 // @description:zh-CN  移除登录弹窗、屏蔽指定类别（视频、盐选、文章、想法、关注[赞同/关注了XX]等）、屏蔽低赞/低评、屏蔽用户、屏蔽关键词、默认收起回答、快捷收起回答/评论（左键两侧）、快捷回到顶部（右键两侧）、区分问题文章、移除高亮链接、净化搜索热门、净化标题消息、展开问题描述、显示问题作者、默认高清原图（无水印）、置顶显示时间、完整问题时间、直达问题按钮、默认站外直链...
@@ -294,15 +294,19 @@ function collapsedAnswer() {
 }
 
 
-// 新版在主栏两侧插入空的弹性占位块，点击会落在占位块或主栏的祖先上。
-function isPageMargin(event, selector) {
-    const column = document.querySelector(selector);
+// 新版从首页进入搜索时会保留隐藏的旧页面，只在当前主栏查找收起按钮。
+function marginContent(event, selector, useColumn) {
     const target = event.target;
-    if (!column || target === column) return false;
+    if (!useColumn) return target === event.currentTarget ? document : null;
+    const pane = document.querySelector('[data-parallel-route-pane="active"]') || document;
+    const column = pane.querySelector(selector);
+    if (!column || target === column) return null;
+    // 两侧点击可能落在弹性占位块或主栏的祖先上。
     const spacer = target.matches('div:empty') && target.parentElement?.querySelector(':scope > aside nav');
-    if (!(spacer ? target.parentElement : target).contains(column)) return false;
+    if (!(spacer ? target.parentElement : target).contains(column)) return null;
     const rect = column.getBoundingClientRect();
-    return event.clientX < rect.left || event.clientX > rect.right;
+    if (!rect.width || (event.clientX >= rect.left && event.clientX <= rect.right)) return null;
+    return column.matches('.SearchMain') ? column : document;
 }
 
 // 收起当前回答、评论（监听点击事件，点击网页两侧空白处）
@@ -312,9 +316,10 @@ function collapsedNowAnswer(selectors, useColumn = false) {
     let element = useColumn ? document : document.querySelector(selectors)
     if (element) {
         element.addEventListener('click', function(event){
-            if (useColumn ? isPageMargin(event, selectors) : event.target === this) {
+            const content = marginContent(event, selectors, useColumn);
+            if (content) {
                 // 下面这段主要是 [收起回答]，顺便 [收起评论]（如果展开了的话）
-                let rightButton = document.querySelector('.ContentItem-actions.Sticky.RichContent-actions.is-fixed.is-bottom')
+                let rightButton = content.querySelector('.ContentItem-actions.Sticky.RichContent-actions.is-fixed.is-bottom')
                 if (rightButton) { // 悬浮在底部的 [收起回答]（此时正在浏览回答内容 [中间区域]）
                     // 固定的 [收起评论]（先看看是否展开评论）
                     let commentCollapseButton = rightButton.querySelector('button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
@@ -331,7 +336,7 @@ function collapsedNowAnswer(selectors, useColumn = false) {
                     //if (getXpath('//button[text()="收起评论"]',document.querySelector('.Comments-container'))) {getXpath('//button[text()="收起评论"]',document.querySelector('.Comments-container')).click();console.log('asfaf')}
 
                     let answerCollapseButton_ = false;
-                    for (let el of document.querySelectorAll('.ContentItem-rightButton[data-zop-retract-question]')) { // 遍历所有回答底部的 [收起] 按钮
+                    for (let el of content.querySelectorAll('.ContentItem-rightButton[data-zop-retract-question]')) { // 遍历所有回答底部的 [收起] 按钮
                         if (isElementInViewport(el)) { // 判断该 [收起] 按钮是否在可视区域内
                             // 固定的 [收起评论]（先看看是否展开评论，即存在 [收起评论] 按钮）
                             let commentCollapseButton = el.parentNode.querySelector('button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
@@ -350,7 +355,9 @@ function collapsedNowAnswer(selectors, useColumn = false) {
                     }
                     // 针对完全看不到 [收起回答] 按钮时（如 [头部区域]，以及部分明明很长却不显示悬浮横条的回答）
                     if (!answerCollapseButton_) {
-                        for (let el of document.querySelectorAll('.List-item, .Card.AnswerCard, .Card.TopstoryItem')) { // 遍历所有回答主体元素
+                        const cards = content === document ? '.List-item, .Card.AnswerCard, .Card.TopstoryItem'
+                            : '.SearchResult-Card:has(.ContentItem-rightButton[data-zop-retract-question])';
+                        for (let el of content.querySelectorAll(cards)) { // 遍历所有回答主体元素
                             if (isElementInViewport_(el)) { // 判断该回答是否在可视区域内
                                 // 固定的 [收起评论]（先看看是否展开评论，即存在 [收起评论] 按钮）
                                 let commentCollapseButton = el.querySelector('button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
@@ -372,12 +379,12 @@ function collapsedNowAnswer(selectors, useColumn = false) {
                 // 下面这段只针对 [收起评论]（如果展开了的话）
                 let commentCollapseButton_ = false, commentCollapseButton__ = false;
                 // 悬浮的 [收起评论]（此时正在浏览评论内容 [中间区域]）
-                let commentCollapseButton = getXpath('//button[text()="收起评论"]',document.querySelector('.Comments-container'))
+                let commentCollapseButton = getXpath('.//button[text()="收起评论"]', content)
                 if (commentCollapseButton) {
                     //console.log('777', commentCollapseButton)
                     commentCollapseButton.click();
                 } else { // 固定的 [收起评论]（此时正在浏览评论内容 [头部区域]）
-                    let commentCollapseButton_1 = document.querySelectorAll('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type, .ContentItem-action > button.Button.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
+                    let commentCollapseButton_1 = content.querySelectorAll('.ContentItem-actions > button.Button.ContentItem-action.Button--plain.Button--withIcon.Button--withLabel:first-of-type, .ContentItem-action > button.Button.Button--plain.Button--withIcon.Button--withLabel:first-of-type')
                     if (commentCollapseButton_1.length > 0) {
                         for (let el of commentCollapseButton_1) {
                             if (el.textContent.indexOf('收起评论') > -1) {
@@ -391,7 +398,7 @@ function collapsedNowAnswer(selectors, useColumn = false) {
                         }
                     }
                     if (commentCollapseButton_ == false) { // 可视区域中没有 [收起评论] 时（此时正在浏览评论内容 [头部区域] + [尾部区域](不上不下的，既看不到固定的 [收起评论] 又看不到悬浮的 [收起评论])），需要判断可视区域中是否存在评论元素
-                        let commentCollapseButton_1 = document.querySelectorAll('.Comments-container')
+                        let commentCollapseButton_1 = content.querySelectorAll('.Comments-container')
                         if (commentCollapseButton_1.length > 0) {
                             for (let el of commentCollapseButton_1) {
                                 if (isElementInViewport(el)) {
@@ -408,7 +415,7 @@ function collapsedNowAnswer(selectors, useColumn = false) {
                             }
                         }
                         if (commentCollapseButton__ == false) { // 如果上面的都没找到，那么就尝试寻找评论末尾的 [评论回复框]
-                            let commentCollapseButton_2 = document.querySelectorAll('.Editable-content')
+                            let commentCollapseButton_2 = content.querySelectorAll('.Editable-content')
                             if (commentCollapseButton_2.length > 0) {
                                 for (let el of commentCollapseButton_2) {
                                     if (isElementInViewport(el)) {
@@ -439,7 +446,7 @@ function backToTop(selectors, useColumn = false) {
     let element = useColumn ? document : document.querySelector(selectors)
     if (element) {
         element.addEventListener('contextmenu', function(event){
-            if (useColumn ? isPageMargin(event, selectors) : event.target === this) {
+            if (marginContent(event, selectors, useColumn)) {
                 event.preventDefault();
                 window.scrollTo(0,0)
             }
@@ -1769,6 +1776,7 @@ function switchHome() {
     }
 
     function start(){
+        const feedColumn = '.Topstory .Topstory-mainColumn, .SearchMain';
         switchHome(); // 将关注/推荐/热榜/专栏的选项去掉默认的点击事件改成静态链接（针对首页互相切换（知乎这里切换是动态加载的），为了避免功能交叉混乱
         cleanHighlightLink(); //                                               移除高亮链接
         originalPic();directLink(); // 先立即执行一次
@@ -1803,8 +1811,7 @@ function switchHome() {
             questionInvitation(); //                                           默认折叠邀请
 
         } else if (location.pathname === '/search') { //          搜索结果页 //
-            collapsedNowAnswer('main div'); //                                 收起当前回答 + 快捷返回顶部
-            collapsedNowAnswer('.Search-container'); //                        收起当前回答 + 快捷返回顶部
+            collapsedNowAnswer(feedColumn, true); //                           收起当前回答 + 快捷返回顶部
             setInterval(function(){topTime_('.ContentItem.AnswerItem, .ContentItem.ArticleItem', 'SearchItem-meta')}, 300); // 置顶显示时间
             addTypeTips(); //                                                  区分问题文章
             addToQuestion(); //                                                直达问题按钮
@@ -1865,7 +1872,7 @@ function switchHome() {
             document.lastElementChild.appendChild(document.createElement('style')).textContent = '.Topstory-container {min-height: 1500px;}';
             if (menu_value('menu_blockTypeVideo')) document.head.appendChild(document.createElement('style')).textContent = `.Card .ZVideoItem-video, nav.TopstoryTabs > a[aria-controls="Topstory-zvideo"] {display: none !important;}`;
 
-            collapsedNowAnswer('.Topstory .Topstory-mainColumn', true); //     收起当前回答 + 快捷返回顶部
+            collapsedNowAnswer(feedColumn, true); //                           收起当前回答 + 快捷返回顶部
             if (location.pathname !== '/column-square'){ // 不是首页 - 专栏时
                 setInterval(function(){topTime_('.TopstoryItem', 'ContentItem-meta')}, 300); // 置顶显示时间
                 addTypeTips(); //                                                  区分问题文章
